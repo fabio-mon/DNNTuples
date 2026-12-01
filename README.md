@@ -1,15 +1,49 @@
 # DNNTuplesAK8
 
 ## Setup
+
 ```bash
-cmsrel CMSSW_15_0_0
-cd CMSSW_15_0_0/src
+cmsrel CMSSW_16_1_3
+cd CMSSW_16_1_3/src
 cmsenv
 
+git cms-init
+
+# For AK4Puppi ParT w/o PID, lepton PNET and ParT, and TOP weight modifications
+git cms-addpkg DataFormats/BTauReco
+git cms-addpkg PhysicsTools/PatAlgos
+git cms-addpkg PhysicsTools/NanoAOD
+git cms-addpkg PhysicsTools/NanoAODTools
+git cms-addpkg RecoBTag/Combined
+git cms-addpkg RecoBTag/Configuration
+git cms-addpkg RecoBTag/FeatureTools
+git cms-addpkg RecoBTag/ONNXRuntime
+
+# get the necessary modules from the TOP PAG, modified:
+mkdir TopQuarkAnalysis
+git clone ssh://git@gitlab.cern.ch:7999/tthcc-run-3/BFragmentationAnalyzer.git TopQuarkAnalysis/BFragmentationAnalyzer -b dev/CMSSW_15_0_17_nanoV15ExtSkim
+
+
+# now the modified release for TOP weights and AK4Puppi ParT
+git cms-merge-topic -u elfontan:elfontan/dev/CMSSW_16_1_3_ScoutProduction 
+
+# and for the leptons (not needed anymore)
+# git cms-merge-topic -u JulesVandenbroeck:dev/CMSSW_15_0_17_leptonParT
+
+# get the jet ParT data files
+git clone git@github.com:SWuchterl/RecoBTag-Combined-data.git -b dev/CMSSW_15_0_17_nanoV15ExtSkim RecoBTag/Combined/data/
+
+# get the lepton PNET and ParT data files (nearly all)
+git clone -b CMSSW_15_0_2_patchX_leptonParT git@github.com:JulesVandenbroeck/PhysicsTools-NanoAOD.git PhysicsTools/NanoAOD/data
+
+# and compile
+scram b -j8
+
 # clone this repo into "DeepNTuples" directory
-git clone git@github.com:SWuchterl/DNNTuples.git DeepNTuples -b dev/AK15Scout
+git clone git@github.com:fabio-mon/DNNTuples.git DeepNTuples -b dev/AK15ScoutSV
 
 scram b -j8
+
 ```
 
 <!-- 

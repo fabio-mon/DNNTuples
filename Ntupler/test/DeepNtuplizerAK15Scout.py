@@ -218,6 +218,56 @@ process.scoutingFatPFJet15ReclusterTask.add(process.scoutingFatPFJet15Match)
 ## ========== end of scouting AK15 jet reclustering task ========== ##
 
 
+## ========== scouting inclusive secondary vertices (ScoutingSV chain) ========== ##
+# Same chain as customiseScoutingNanoAK4 in
+# PhysicsTools/PatFromScouting/scoutingToMiniAODDerivedCollections_cff.py, which
+# produces the scoutingInclusiveCandidateSecondaryVertices collection
+# (ScoutingSV table) in the scouting NanoAOD production (nano-configs/mc_2024_NANO.py).
+# Built from the converted scouting PF candidates (recoCands carry the matched
+# scouting tracks), the converted scouting primary vertices and the offline beam spot.
+from PhysicsTools.PatFromScouting.scoutingToMiniAOD_cff import (
+    offlineSlimmedPrimaryVertices, offlineBeamSpot, scoutingTracks, packedPFCandidates,
+)
+process.scoutingPrimaryVerticesForNano = offlineSlimmedPrimaryVertices.clone()
+process.scoutingBeamSpot = offlineBeamSpot.clone()
+process.scoutingTracks = scoutingTracks.clone()
+process.scoutingPackedPFCandidates = packedPFCandidates.clone(
+    vertices=cms.InputTag("scoutingPrimaryVerticesForNano"),
+    tracks=cms.InputTag("scoutingTracks"),
+)
+
+from RecoVertex.AdaptiveVertexFinder.inclusiveCandidateVertexFinder_cfi import inclusiveCandidateVertexFinder
+from RecoVertex.AdaptiveVertexFinder.candidateVertexMerger_cfi import candidateVertexMerger
+from RecoVertex.AdaptiveVertexFinder.candidateVertexArbitrator_cfi import candidateVertexArbitrator
+process.scoutingInclusiveCandidateVertexFinder = inclusiveCandidateVertexFinder.clone(
+    beamSpot=cms.InputTag("scoutingBeamSpot"),
+    primaryVertices=cms.InputTag("scoutingPrimaryVerticesForNano"),
+    tracks=cms.InputTag("scoutingPackedPFCandidates", "recoCands"),
+    minHits=cms.uint32(8),
+)
+process.scoutingCandidateVertexMerger = candidateVertexMerger.clone(
+    secondaryVertices=cms.InputTag("scoutingInclusiveCandidateVertexFinder"),
+)
+process.scoutingCandidateVertexArbitrator = candidateVertexArbitrator.clone(
+    beamSpot=cms.InputTag("scoutingBeamSpot"),
+    primaryVertices=cms.InputTag("scoutingPrimaryVerticesForNano"),
+    tracks=cms.InputTag("scoutingPackedPFCandidates", "recoCands"),
+    secondaryVertices=cms.InputTag("scoutingCandidateVertexMerger"),
+)
+process.scoutingInclusiveCandidateSecondaryVertices = candidateVertexMerger.clone(
+    secondaryVertices=cms.InputTag("scoutingCandidateVertexArbitrator"),
+    maxFraction=cms.double(0.2),
+    minSignificance=cms.double(10.0),
+)
+process.scoutingDerivedSVTask = cms.Task(
+    process.scoutingPrimaryVerticesForNano, process.scoutingBeamSpot,
+    process.scoutingTracks, process.scoutingPackedPFCandidates,
+    process.scoutingInclusiveCandidateVertexFinder, process.scoutingCandidateVertexMerger,
+    process.scoutingCandidateVertexArbitrator, process.scoutingInclusiveCandidateSecondaryVertices,
+)
+## ========== end of scouting SV chain ========== ##
+
+
 # !!! as a starting point of Nano v15 routines: do not do custom tagger inference !!!
 doCustomTaggerInference = False
 
@@ -340,6 +390,10 @@ process.deepntuplizer.genJetsNoNuSoftDropMatch = 'ak15GenJetsNoNuSoftDropMatch'
 # add scouting jet match
 process.deepntuplizer.scoutingJetMatch = 'scoutingFatPFJet15Match'
 
+# fill per-jet scouting SV info (scout_sv_* branches) from the ScoutingSV chain
+process.deepntuplizer.scoutingSVs = 'scoutingInclusiveCandidateSecondaryVertices'
+process.deepntuplizer.scoutingVertices = 'scoutingPrimaryVerticesForNano'
+
 # determine sample type with inputFiles name
 _inputfile = options.inputFiles[0]
 process.deepntuplizer.isQCDSample = '/QCD_' in _inputfile
@@ -372,6 +426,7 @@ setupAK15(process, path = "p", runOnMC = True)
 process.p.associate(patTask)
 process.p.associate(process.genJetTask)
 process.p.associate(process.scoutingFatPFJet15ReclusterTask)
+process.p.associate(process.scoutingDerivedSVTask)
 
 if process.scoutingFatPFJetReclusterTask:
     process.scoutingNanoTaskCommon.remove(process.scoutingFatPFJetReclusterTask)

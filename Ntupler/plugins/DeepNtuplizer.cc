@@ -91,6 +91,14 @@ DeepNtuplizer::DeepNtuplizer(const edm::ParameterSet& iConfig):
     SVFiller *sv = new SVFiller("", jetR);
     addModule(sv);
 
+    // optional second SV collection (e.g. scouting inclusive secondary
+    // vertices), filled under a "scout_" branch prefix
+    const auto &scoutSVTag = iConfig.getParameter<edm::InputTag>("scoutingSVs");
+    if (!scoutSVTag.label().empty()) {
+      SVFiller *scoutsv = new SVFiller("scout", jetR, "scoutingSVs", "scoutingVertices");
+      addModule(scoutsv);
+    }
+
     PFCompleteFiller *parts = new PFCompleteFiller("", jetR);
     addModule(parts);
   }
@@ -179,7 +187,7 @@ void DeepNtuplizer::beginJob() {
     throw edm::Exception( edm::errors::Configuration,
         "TFile Service is not registered in cfg file" );
   }
-  fs->file().SetCompressionAlgorithm(ROOT::kLZ4);
+  fs->file().SetCompressionAlgorithm(ROOT::RCompressionSetting::EAlgorithm::kLZ4);
   fs->file().SetCompressionLevel(4);
   treeWriter = new TreeWriter(fs->make<TTree>("tree" ,"tree"));
 

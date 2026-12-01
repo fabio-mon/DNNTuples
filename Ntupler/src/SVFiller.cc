@@ -12,8 +12,8 @@
 namespace deepntuples {
 
 void SVFiller::readConfig(const edm::ParameterSet& iConfig, edm::ConsumesCollector&& cc) {
-  vtxToken_ = cc.consumes<reco::VertexCollection>(iConfig.getParameter<edm::InputTag>("vertices"));
-  svToken_ = cc.consumes<reco::VertexCompositePtrCandidateCollection>(iConfig.getParameter<edm::InputTag>("SVs"));
+  vtxToken_ = cc.consumes<reco::VertexCollection>(iConfig.getParameter<edm::InputTag>(vtxParam_));
+  svToken_ = cc.consumes<reco::VertexCompositePtrCandidateCollection>(iConfig.getParameter<edm::InputTag>(svParam_));
 }
 
 void SVFiller::readEvent(const edm::Event& iEvent, const edm::EventSetup& iSetup) {
@@ -63,6 +63,13 @@ void SVFiller::book() {
 }
 
 bool SVFiller::fill(const pat::Jet& jet, size_t jetidx, const JetHelper& jet_helper) {
+
+  // no PV (possible for scouting vertices): nothing to compute
+  if (vertices->empty()) {
+    data.fill<int>("n_sv", 0);
+    data.fill<float>("nsv", 0);
+    return true;
+  }
 
   std::vector<const reco::VertexCompositePtrCandidate*> jetSVs;
   for (const auto &sv : *SVs){

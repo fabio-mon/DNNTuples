@@ -16,7 +16,11 @@ namespace deepntuples {
 class SVFiller: public NtupleBase {
 public:
   SVFiller() : SVFiller("", 0.8) {}
-  SVFiller(std::string branchName, double jetR=0.8) : NtupleBase(branchName, jetR) {}
+  // svParam/vtxParam: cfg InputTag parameter names; override to fill from a
+  // second SV collection with a distinct branch name prefix
+  SVFiller(std::string branchName, double jetR=0.8,
+           std::string svParam="SVs", std::string vtxParam="vertices")
+      : NtupleBase(branchName, jetR), svParam_(std::move(svParam)), vtxParam_(std::move(vtxParam)) {}
   virtual ~SVFiller() {}
 
   // get input parameters from the cfg file
@@ -32,6 +36,9 @@ protected:
   virtual bool fill(const pat::Jet &jet, size_t jetidx, const JetHelper &jet_helper) override;
 
 private:
+  std::string svParam_;
+  std::string vtxParam_;
+
   edm::EDGetTokenT<reco::VertexCollection> vtxToken_;
   edm::EDGetTokenT<reco::VertexCompositePtrCandidateCollection> svToken_;
 
