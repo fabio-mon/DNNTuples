@@ -17,11 +17,7 @@ namespace deepntuples {
 class ScoutFatJetCompleteFiller: public NtupleBase {
 public:
   ScoutFatJetCompleteFiller() : ScoutFatJetCompleteFiller("", 0.8) {}
-  ScoutFatJetCompleteFiller(std::string branchName, double jetR=0.8) : NtupleBase(branchName, jetR) {
-    if (jetR == 1.5){
-      isAK15_ = true;
-    }
-  }
+  ScoutFatJetCompleteFiller(std::string branchName, double jetR=0.8) : NtupleBase(branchName, jetR) {}
   virtual ~ScoutFatJetCompleteFiller() {}
  
   // get input parameters from the cfg file
@@ -42,7 +38,23 @@ private:
   bool isHVV2DVarMassSample_ = false;
   bool isTrainSample_ = false;
   bool isMDTagger_ = true;
-  bool isAK15_ = true;
+
+  // scouting jet family identifier (cfg "scoutingJetType"): one of
+  //   "scoutingFatPFJet"      -> AK8 recluster          (stem scoutingFatPFJetRecluster)
+  //   "scoutingFatPFJet15"    -> AK15 recluster         (stem scoutingFatPFJet15Recluster)
+  //   "scoutingHemisphereJet" -> thrust-hemisphere jets (stem scoutingHemisphereJetRecluster)
+  // selects the module-label family the aux value maps are keyed on and whether
+  // GlobalParT scores are available (AK15 and hemisphere only).
+  std::string scoutJetType_;
+  std::string labelStem_;
+  bool hasGlobalParT_ = false;
+
+  // thrust-axis ValueMap of the scouting hemisphere-jet producer (cfg
+  // "scoutingJetAxisMap"): scoutpfcand_phirel/deltaR are measured against the
+  // thrust axis used for the hemisphere assignment
+  edm::EDGetTokenT<edm::ValueMap<float>> scoutJetAxisMapToken_;
+  edm::Handle<edm::ValueMap<float>> scoutJetAxisMap_;
+  bool useJetAxisMap_ = false;
 
   bool debug_ = false;
 
@@ -51,57 +63,36 @@ private:
   std::map<std::string, edm::Handle<edm::ValueMap<float>>>      value_map_float_handles_;
   std::map<std::string, edm::EDGetTokenT<edm::ValueMap<int>>>   value_map_int_tokens_;
   std::map<std::string, edm::Handle<edm::ValueMap<int>>>        value_map_int_handles_;
-  std::vector<std::string> value_map_float_names_ = {
+  // value maps keyed on the scouting jet family modules; full names are
+  // labelStem_ + suffix (see scoutJetType_ above)
+  std::vector<std::string> value_map_jet_float_suffixes_ = {
     // jet tagging probabilities
-    "scoutingFatPFJetReclusterParticleNetJetTags:probQCDall",
-    "scoutingFatPFJetReclusterParticleNetJetTags:probHbb",
-    "scoutingFatPFJetReclusterParticleNetJetTags:probHcc",
-    "scoutingFatPFJetReclusterParticleNetJetTags:probHqq",
+    "ParticleNetJetTags:probQCDall",
+    "ParticleNetJetTags:probHbb",
+    "ParticleNetJetTags:probHcc",
+    "ParticleNetJetTags:probHqq",
     // soft drop mass
-    "scoutingFatPFJetReclusterSoftDropMass",
+    "SoftDropMass",
     // regressed mass
-    "scoutingFatPFJetReclusterParticleNetMassRegressionJetTags:mass",
+    "ParticleNetMassRegressionJetTags:mass",
     // substructure variables
-    "scoutingFatPFJetReclusterEcfNbeta1:ecfN2",
-    "scoutingFatPFJetReclusterEcfNbeta1:ecfN3",
-    "scoutingFatPFJetReclusterNjettiness:tau1",
-    "scoutingFatPFJetReclusterNjettiness:tau2",
-    "scoutingFatPFJetReclusterNjettiness:tau3",
-    "scoutingFatPFJetReclusterNjettiness:tau4",
-    // scouting pf features
-    "scoutingPFCandidate:normchi2",
-    "scoutingPFCandidate:dz",
-    "scoutingPFCandidate:dxy",
-    "scoutingPFCandidate:dzsig",
-    "scoutingPFCandidate:dxysig",
-    "scoutingPFCandidate:trkPt",
-    "scoutingPFCandidate:trkEta",
-    "scoutingPFCandidate:trkPhi"
+    "EcfNbeta1:ecfN2",
+    "EcfNbeta1:ecfN3",
+    "Njettiness:tau1",
+    "Njettiness:tau2",
+    "Njettiness:tau3",
+    "Njettiness:tau4",
   };
-  std::vector<std::string> value_map_float_names_AK15_ = {
-    // jet tagging probabilities
-    "scoutingFatPFJet15ReclusterParticleNetJetTags:probQCDall",
-    "scoutingFatPFJet15ReclusterParticleNetJetTags:probHbb",
-    "scoutingFatPFJet15ReclusterParticleNetJetTags:probHcc",
-    "scoutingFatPFJet15ReclusterParticleNetJetTags:probHqq",
-    // glopart
-    "scoutingFatPFJet15ReclusterGlobalParticleTransformerJetTags:probQCD",
-    "scoutingFatPFJet15ReclusterGlobalParticleTransformerJetTags:probXbb",
-    "scoutingFatPFJet15ReclusterGlobalParticleTransformerJetTags:probXcc",
-    "scoutingFatPFJet15ReclusterGlobalParticleTransformerJetTags:probXqq",
-    "scoutingFatPFJet15ReclusterGlobalParticleTransformerJetTags:massCorrResonance",
-    // soft drop mass
-    "scoutingFatPFJet15ReclusterSoftDropMass",
-    // regressed mass
-    "scoutingFatPFJet15ReclusterParticleNetMassRegressionJetTags:mass",
-    // substructure variables
-    "scoutingFatPFJet15ReclusterEcfNbeta1:ecfN2",
-    "scoutingFatPFJet15ReclusterEcfNbeta1:ecfN3",
-    "scoutingFatPFJet15ReclusterNjettiness:tau1",
-    "scoutingFatPFJet15ReclusterNjettiness:tau2",
-    "scoutingFatPFJet15ReclusterNjettiness:tau3",
-    "scoutingFatPFJet15ReclusterNjettiness:tau4",
-    // scouting pf features
+  // GlobalParT scores; only for the AK15 and hemisphere families
+  std::vector<std::string> value_map_glopart_float_suffixes_ = {
+    "GlobalParticleTransformerJetTags:probQCD",
+    "GlobalParticleTransformerJetTags:probXbb",
+    "GlobalParticleTransformerJetTags:probXcc",
+    "GlobalParticleTransformerJetTags:probXqq",
+    "GlobalParticleTransformerJetTags:massCorrResonance",
+  };
+  // scouting pf features (family-independent)
+  std::vector<std::string> value_map_float_names_ = {
     "scoutingPFCandidate:normchi2",
     "scoutingPFCandidate:dz",
     "scoutingPFCandidate:dxy",

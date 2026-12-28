@@ -18,34 +18,73 @@ void ScoutFatJetCompleteFiller::readConfig(const edm::ParameterSet& iConfig, edm
   isHVV2DVarMassSample_ = iConfig.getUntrackedParameter<bool>("isHVV2DVarMassSample", false);
   isMDTagger_ = iConfig.getUntrackedParameter<bool>("isMDTagger", true);
 
-  // value maps (for aux features of scouting PF cands)
-  if (!isAK15_){
-    for (auto& name: value_map_float_names_) {
+  // scouting jet family identifier -> module-label stem (see header)
+  scoutJetType_ = iConfig.getParameter<std::string>("scoutingJetType");
+  if (scoutJetType_ == "scoutingFatPFJet") {
+    labelStem_ = "scoutingFatPFJetRecluster";
+    hasGlobalParT_ = false;
+  } else if (scoutJetType_ == "scoutingFatPFJet15") {
+    labelStem_ = "scoutingFatPFJet15Recluster";
+    hasGlobalParT_ = true;
+  } else if (scoutJetType_ == "scoutingHemisphereJet") {
+    labelStem_ = "scoutingHemisphereJetRecluster";
+    hasGlobalParT_ = true;
+  } else {
+    throw cms::Exception("Configuration") << "[ScoutFatJetCompleteFiller] unknown scoutingJetType '"
+        << scoutJetType_ << "' (allowed: scoutingFatPFJet, scoutingFatPFJet15, scoutingHemisphereJet)\n";
+  }
+
+  // value maps (for aux features of scouting jets and PF cands)
+  for (auto& suffix : value_map_jet_float_suffixes_) {
+    const std::string name = labelStem_ + suffix;
+    value_map_float_tokens_[name] = cc.consumes<edm::ValueMap<float>>(edm::InputTag(name));
+  }
+  if (hasGlobalParT_) {
+    for (auto& suffix : value_map_glopart_float_suffixes_) {
+      const std::string name = labelStem_ + suffix;
       value_map_float_tokens_[name] = cc.consumes<edm::ValueMap<float>>(edm::InputTag(name));
     }
-  }else{
-    for (auto& name: value_map_float_names_AK15_) {
-      value_map_float_tokens_[name] = cc.consumes<edm::ValueMap<float>>(edm::InputTag(name));
-    }  }
+  }
+  for (auto& name : value_map_float_names_) {
+    value_map_float_tokens_[name] = cc.consumes<edm::ValueMap<float>>(edm::InputTag(name));
+  }
   for (auto& name: value_map_int_names_) {
     value_map_int_tokens_[name] = cc.consumes<edm::ValueMap<int>>(edm::InputTag(name));
   }
+
+  // thrust-hemisphere jets: thrust-axis ValueMap of the scouting hemisphere-jet
+  // producer ("scoutingJetAxisMap"); scoutpfcand_phirel/deltaR are then measured
+  // against the thrust axis used for the hemisphere assignment
+  if (scoutJetType_ == "scoutingHemisphereJet" && iConfig.existsAs<edm::InputTag>("scoutingJetAxisMap")) {
+    const auto& axisTag = iConfig.getParameter<edm::InputTag>("scoutingJetAxisMap");
+    if (!axisTag.label().empty()) {
+      scoutJetAxisMapToken_ = cc.consumes<edm::ValueMap<float>>(axisTag);
+      useJetAxisMap_ = true;
+    }
+  }
 }
 
-
+// ------------ method called for each event  ------------
 void ScoutFatJetCompleteFiller::readEvent(const edm::Event& iEvent, const edm::EventSetup& iSetup) {
   iEvent.getByToken(genParticlesToken_, genParticlesHandle);
-  if (!isAK15_){
-    for (auto& name: value_map_float_names_) {
-      iEvent.getByToken(value_map_float_tokens_[name], value_map_float_handles_[name]);
-    }
-  }else{
-    for (auto& name: value_map_float_names_AK15_) {
+  for (auto& suffix : value_map_jet_float_suffixes_) {
+    const std::string name = labelStem_ + suffix;
+    iEvent.getByToken(value_map_float_tokens_[name], value_map_float_handles_[name]);
+  }
+  if (hasGlobalParT_) {
+    for (auto& suffix : value_map_glopart_float_suffixes_) {
+      const std::string name = labelStem_ + suffix;
       iEvent.getByToken(value_map_float_tokens_[name], value_map_float_handles_[name]);
     }
   }
+  for (auto& name : value_map_float_names_) {
+    iEvent.getByToken(value_map_float_tokens_[name], value_map_float_handles_[name]);
+  }
   for (auto& name: value_map_int_names_) {
     iEvent.getByToken(value_map_int_tokens_[name], value_map_int_handles_[name]);
+  }
+  if (useJetAxisMap_) {
+    iEvent.getByToken(scoutJetAxisMapToken_, scoutJetAxisMap_);
   }
 }
 
@@ -314,16 +353,9 @@ bool ScoutFatJetCompleteFiller::fill(const pat::Jet& jet, size_t jetidx, const J
     data.fill<float>("scoutfj_energy", ajet.energy());
 
     // substructure
-    float tau1,tau2,tau3;
-    if (!isAK15_){
-      tau1 = (*value_map_float_handles_["scoutingFatPFJetReclusterNjettiness:tau1"])[scoutjetRef];
-      tau2 = (*value_map_float_handles_["scoutingFatPFJetReclusterNjettiness:tau2"])[scoutjetRef];
-      tau3 = (*value_map_float_handles_["scoutingFatPFJetReclusterNjettiness:tau3"])[scoutjetRef];
-    }else{
-      tau1 = (*value_map_float_handles_["scoutingFatPFJet15ReclusterNjettiness:tau1"])[scoutjetRef];
-      tau2 = (*value_map_float_handles_["scoutingFatPFJet15ReclusterNjettiness:tau2"])[scoutjetRef];
-      tau3 = (*value_map_float_handles_["scoutingFatPFJet15ReclusterNjettiness:tau3"])[scoutjetRef];
-    }
+    float tau1 = (*value_map_float_handles_[labelStem_ + "Njettiness:tau1"])[scoutjetRef];
+    float tau2 = (*value_map_float_handles_[labelStem_ + "Njettiness:tau2"])[scoutjetRef];
+    float tau3 = (*value_map_float_handles_[labelStem_ + "Njettiness:tau3"])[scoutjetRef];
     data.fill<float>("scoutfj_tau1", tau1);
     data.fill<float>("scoutfj_tau2", tau2);
     data.fill<float>("scoutfj_tau3", tau3);
@@ -332,43 +364,26 @@ bool ScoutFatJetCompleteFiller::fill(const pat::Jet& jet, size_t jetidx, const J
 
     // soft drop
 
-    if (!isAK15_){
-      auto msd_uncorr = (*value_map_float_handles_["scoutingFatPFJetReclusterSoftDropMass"])[scoutjetRef];
-      data.fill<float>("scoutfj_sdmass", msd_uncorr);
-    }else{
-      auto msd_uncorr = (*value_map_float_handles_["scoutingFatPFJet15ReclusterSoftDropMass"])[scoutjetRef];
-      data.fill<float>("scoutfj_sdmass", msd_uncorr);
-    }
+    auto msd_uncorr = (*value_map_float_handles_[labelStem_ + "SoftDropMass"])[scoutjetRef];
+    data.fill<float>("scoutfj_sdmass", msd_uncorr);
 
     // jet tagging probs
-      if (!isAK15_){
-        data.fill<float>("scoutfj_probQCD", (*value_map_float_handles_["scoutingFatPFJetReclusterParticleNetJetTags:probQCDall"])[scoutjetRef]);
-        data.fill<float>("scoutfj_probHbb", (*value_map_float_handles_["scoutingFatPFJetReclusterParticleNetJetTags:probHbb"])[scoutjetRef]);
-        data.fill<float>("scoutfj_probHcc", (*value_map_float_handles_["scoutingFatPFJetReclusterParticleNetJetTags:probHcc"])[scoutjetRef]);
-        data.fill<float>("scoutfj_probHqq", (*value_map_float_handles_["scoutingFatPFJetReclusterParticleNetJetTags:probHqq"])[scoutjetRef]);
+    data.fill<float>("scoutfj_probQCD", (*value_map_float_handles_[labelStem_ + "ParticleNetJetTags:probQCDall"])[scoutjetRef]);
+    data.fill<float>("scoutfj_probHbb", (*value_map_float_handles_[labelStem_ + "ParticleNetJetTags:probHbb"])[scoutjetRef]);
+    data.fill<float>("scoutfj_probHcc", (*value_map_float_handles_[labelStem_ + "ParticleNetJetTags:probHcc"])[scoutjetRef]);
+    data.fill<float>("scoutfj_probHqq", (*value_map_float_handles_[labelStem_ + "ParticleNetJetTags:probHqq"])[scoutjetRef]);
 
-        // mass regression
-        data.fill<float>("scoutfj_massreg", (*value_map_float_handles_["scoutingFatPFJetReclusterParticleNetMassRegressionJetTags:mass"])[scoutjetRef]);
-      }else{
+    // mass regression
+    data.fill<float>("scoutfj_massreg", (*value_map_float_handles_[labelStem_ + "ParticleNetMassRegressionJetTags:mass"])[scoutjetRef]);
 
-        data.fill<float>("scoutfj_probQCD", (*value_map_float_handles_["scoutingFatPFJet15ReclusterParticleNetJetTags:probQCDall"])[scoutjetRef]);
-        data.fill<float>("scoutfj_probHbb", (*value_map_float_handles_["scoutingFatPFJet15ReclusterParticleNetJetTags:probHbb"])[scoutjetRef]);
-        data.fill<float>("scoutfj_probHcc", (*value_map_float_handles_["scoutingFatPFJet15ReclusterParticleNetJetTags:probHcc"])[scoutjetRef]);
-        data.fill<float>("scoutfj_probHqq", (*value_map_float_handles_["scoutingFatPFJet15ReclusterParticleNetJetTags:probHqq"])[scoutjetRef]);
+    if (hasGlobalParT_) {
+      // fill glopart (AK15 and hemisphere families)
+      data.fill<float>("scoutfj_glopart_probQCD", (*value_map_float_handles_[labelStem_ + "GlobalParticleTransformerJetTags:probQCD"])[scoutjetRef]);
+      data.fill<float>("scoutfj_glopart_probHbb", (*value_map_float_handles_[labelStem_ + "GlobalParticleTransformerJetTags:probXbb"])[scoutjetRef]);
+      data.fill<float>("scoutfj_glopart_probHcc", (*value_map_float_handles_[labelStem_ + "GlobalParticleTransformerJetTags:probXcc"])[scoutjetRef]);
+      data.fill<float>("scoutfj_glopart_probHqq", (*value_map_float_handles_[labelStem_ + "GlobalParticleTransformerJetTags:probXqq"])[scoutjetRef]);
 
-        // mass regression
-        data.fill<float>("scoutfj_massreg", (*value_map_float_handles_["scoutingFatPFJet15ReclusterParticleNetMassRegressionJetTags:mass"])[scoutjetRef]);
-
-
-        // fill glopart
-        // scoutingFatPFJet15ReclusterGlobalParticleTransformerJetTags
-        data.fill<float>("scoutfj_glopart_probQCD", (*value_map_float_handles_["scoutingFatPFJet15ReclusterGlobalParticleTransformerJetTags:probQCD"])[scoutjetRef]);
-        data.fill<float>("scoutfj_glopart_probHbb", (*value_map_float_handles_["scoutingFatPFJet15ReclusterGlobalParticleTransformerJetTags:probXbb"])[scoutjetRef]);
-        data.fill<float>("scoutfj_glopart_probHcc", (*value_map_float_handles_["scoutingFatPFJet15ReclusterGlobalParticleTransformerJetTags:probXcc"])[scoutjetRef]);
-        data.fill<float>("scoutfj_glopart_probHqq", (*value_map_float_handles_["scoutingFatPFJet15ReclusterGlobalParticleTransformerJetTags:probXqq"])[scoutjetRef]);
-
-        data.fill<float>("scoutfj_glopart_massreg", (*value_map_float_handles_["scoutingFatPFJet15ReclusterGlobalParticleTransformerJetTags:massCorrResonance"])[scoutjetRef]);
-
+      data.fill<float>("scoutfj_glopart_massreg", (*value_map_float_handles_[labelStem_ + "GlobalParticleTransformerJetTags:massCorrResonance"])[scoutjetRef]);
     }
   
     // ----------------------------------------------------------------
@@ -388,6 +403,10 @@ bool ScoutFatJetCompleteFiller::fill(const pat::Jet& jet, size_t jetidx, const J
     math::XYZVector jet_dir = ajet.momentum().Unit();
     TVector3 jet_direction(ajet.momentum().Unit().x(), ajet.momentum().Unit().y(), ajet.momentum().Unit().z());
     const float etasign = jet.eta() > 0 ? 1 : -1;
+    // thrust-hemisphere jets: candidates are assigned by the thrust plane;
+    // measure phirel/deltaR against that same axis so phirel is exactly the
+    // association variable
+    const float scoutAxis = useJetAxisMap_ ? jetThrustAxis(scoutjetRef, *scoutJetAxisMap_) : 0.f;
   
     for (const auto &cand : daughters) {
       const auto *reco_cand = dynamic_cast<const reco::PFCandidate *>(&(*cand));
@@ -405,9 +424,11 @@ bool ScoutFatJetCompleteFiller::fill(const pat::Jet& jet, size_t jetidx, const J
       data.fillMulti<float>("scoutpfcand_isChargedHad", std::abs(reco_cand->pdgId()) == 211);
       data.fillMulti<float>("scoutpfcand_isGamma", std::abs(reco_cand->pdgId()) == 22);
       data.fillMulti<float>("scoutpfcand_isNeutralHad", std::abs(reco_cand->pdgId()) == 130);
-      data.fillMulti<float>("scoutpfcand_phirel", reco::deltaPhi(candP4, ajet));
+      const float phirel = useJetAxisMap_ ? reco::deltaPhi(candP4.phi(), scoutAxis) : reco::deltaPhi(candP4, ajet);
+      data.fillMulti<float>("scoutpfcand_phirel", phirel);
       data.fillMulti<float>("scoutpfcand_etarel", etasign * (candP4.eta() - ajet.eta()));   // Edited
-      data.fillMulti<float>("scoutpfcand_deltaR", reco::deltaR(candP4, ajet));
+      data.fillMulti<float>("scoutpfcand_deltaR", useJetAxisMap_ ? std::hypot(candP4.eta() - ajet.eta(), phirel)
+                                                                 : reco::deltaR(candP4, ajet));
       data.fillMulti<float>("scoutpfcand_abseta", std::abs(candP4.eta()));
       data.fillMulti<float>("scoutpfcand_ptrel_log", std::log(candP4.pt() / ajet.pt()));
       data.fillMulti<float>("scoutpfcand_ptrel", candP4.pt() / ajet.pt());

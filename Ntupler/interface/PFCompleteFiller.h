@@ -45,6 +45,12 @@ private:
   edm::EDGetTokenT<reco::VertexCompositePtrCandidateCollection> svToken_;
   edm::Handle<reco::VertexCompositePtrCandidateCollection> SVs;
 
+  // optional thrust-axis map (thrust-hemisphere jets): SVs are then associated
+  // by |deltaPhi(sv, axis)| < pi/2 instead of the deltaR cone
+  edm::EDGetTokenT<edm::ValueMap<float>> jetAxisMapToken_;
+  edm::Handle<edm::ValueMap<float>> jetAxisMap_;
+  bool useJetAxisMap_ = false;
+
   edm::EDGetTokenT<edm::View<reco::Candidate>> ltToken_;
   edm::Handle<edm::View<reco::Candidate>> LTs;
 

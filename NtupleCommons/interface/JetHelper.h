@@ -11,10 +11,34 @@
 #include "FWCore/Utilities/interface/Exception.h"
 #include "DataFormats/PatCandidates/interface/Jet.h"
 #include "DataFormats/PatCandidates/interface/PackedCandidate.h"
+#include "DataFormats/Common/interface/ValueMap.h"
 
 #include <map>
 
 namespace deepntuples {
+
+// Signed thrust-axis azimuth of a pat::Jet, taken from a ValueMap<float>
+// keyed on the jet's original reco object (the "axis" map produced by
+// ThrustHemisphereJetProducer). Used for the SV <-> thrust-hemisphere-jet
+// association |deltaPhi(sv, axis)| < pi/2.
+inline float jetThrustAxis(const pat::Jet &jet, const edm::ValueMap<float> &axisMap) {
+  const edm::Ptr<reco::Candidate> &orig = jet.originalObjectRef();
+  if (!orig.isNull() && axisMap.contains(orig.id())) {
+    return axisMap[orig];
+  }
+  throw cms::Exception("InvalidReference")
+      << "[deepntuples::jetThrustAxis] the axis map is not keyed on the jet's original object";
+}
+
+// Same for a jet given directly by reference (e.g. the matched scouting jet):
+// the axis map must be keyed on that collection's own product.
+inline float jetThrustAxis(const edm::RefToBase<reco::Jet> &jetRef, const edm::ValueMap<float> &axisMap) {
+  if (!jetRef.isNull() && axisMap.contains(jetRef.id())) {
+    return axisMap[jetRef];
+  }
+  throw cms::Exception("InvalidReference")
+      << "[deepntuples::jetThrustAxis] the axis map is not keyed on the jet reference";
+}
 
 class JetHelper {
 public:

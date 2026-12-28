@@ -247,7 +247,7 @@ void CustomDeepBoostedJetTagInfoProducer::fillParticleFeatures(DeepBoostedJetFea
   GlobalVector jet_ref_track_dir(jet.px(), jet.py(), jet.pz());
   const float etasign = jet.eta() > 0 ? 1 : -1;
 
-  std::map<reco::CandidatePtr::key_type, float> puppi_wgt_cache;
+  std::map<reco::CandidatePtr, float> puppi_wgt_cache;
   auto puppiWgt = [&](const reco::CandidatePtr &cand) {
     const auto *pack_cand = dynamic_cast<const pat::PackedCandidate *>(&(*cand));
     const auto *reco_cand = dynamic_cast<const reco::PFCandidate *>(&(*cand));
@@ -264,7 +264,7 @@ void CustomDeepBoostedJetTagInfoProducer::fillParticleFeatures(DeepBoostedJetFea
       throw edm::Exception(edm::errors::InvalidReference) << "Cannot convert to either pat::PackedCandidate or "
                                                              "reco::PFCandidate";
     }
-    puppi_wgt_cache[cand.key()] = wgt;
+    puppi_wgt_cache[cand] = wgt;
     return wgt;
   };
 
@@ -312,7 +312,7 @@ void CustomDeepBoostedJetTagInfoProducer::fillParticleFeatures(DeepBoostedJetFea
       std::sort(daughters.begin(),
                 daughters.end(),
                 [&puppi_wgt_cache](const reco::CandidatePtr &a, const reco::CandidatePtr &b) {
-                  return puppi_wgt_cache.at(a.key()) * a->pt() > puppi_wgt_cache.at(b.key()) * b->pt();
+                  return puppi_wgt_cache.at(a) * a->pt() > puppi_wgt_cache.at(b) * b->pt();
                 });
     } else {
       // sort by original pt (not Puppi-weighted)
@@ -340,7 +340,7 @@ void CustomDeepBoostedJetTagInfoProducer::fillParticleFeatures(DeepBoostedJetFea
 
     const float ip_sign = flip_ip_sign_ ? -1 : 1;
 
-    auto candP4 = use_puppiP4_ ? puppi_wgt_cache.at(cand.key()) * cand->p4() : cand->p4();
+    auto candP4 = use_puppiP4_ ? puppi_wgt_cache.at(cand) * cand->p4() : cand->p4();
     if (packed_cand) {
       float hcal_fraction = 0.;
       if (packed_cand->pdgId() == 1 || packed_cand->pdgId() == 130) {
@@ -402,7 +402,7 @@ void CustomDeepBoostedJetTagInfoProducer::fillParticleFeatures(DeepBoostedJetFea
     }
 
     // basic kinematics
-    fts.fill("pfcand_puppiw", puppi_wgt_cache.at(cand.key()));
+    fts.fill("pfcand_puppiw", puppi_wgt_cache.at(cand));
     fts.fill("pfcand_phirel", reco::deltaPhi(candP4, jet));
     fts.fill("pfcand_etarel", etasign * (candP4.eta() - jet.eta()));
     fts.fill("pfcand_deltaR", reco::deltaR(candP4, jet));

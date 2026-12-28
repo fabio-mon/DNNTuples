@@ -220,6 +220,7 @@ process.deepntuplizer.genJetsNoNuSoftDropMatch = 'ak8GenJetsNoNuSoftDropMatch'
 
 # add scouting jet match
 process.deepntuplizer.scoutingJetMatch = 'scoutingFatPFJetMatch'
+process.deepntuplizer.scoutingJetType = 'scoutingFatPFJet'
 
 # determine sample type with inputFiles name
 _inputfile = options.inputFiles[0]

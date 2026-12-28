@@ -17,6 +17,13 @@ void PFCompleteFiller::readConfig(const edm::ParameterSet& iConfig, edm::Consume
   vtxToken_ = cc.consumes<reco::VertexCollection>(iConfig.getParameter<edm::InputTag>("vertices"));
   svToken_ = cc.consumes<reco::VertexCompositePtrCandidateCollection>(iConfig.getParameter<edm::InputTag>("SVs"));
   ltToken_ = cc.consumes<edm::View<reco::Candidate>>(iConfig.getParameter<edm::InputTag>("losttracks"));
+  if (iConfig.existsAs<edm::InputTag>("jetAxisMap")) {
+    const auto& axisTag = iConfig.getParameter<edm::InputTag>("jetAxisMap");
+    if (!axisTag.label().empty()) {
+      jetAxisMapToken_ = cc.consumes<edm::ValueMap<float>>(axisTag);
+      useJetAxisMap_ = true;
+    }
+  }
 }
 
 void PFCompleteFiller::readEvent(const edm::Event& iEvent, const edm::EventSetup& iSetup) {
@@ -24,6 +31,9 @@ void PFCompleteFiller::readEvent(const edm::Event& iEvent, const edm::EventSetup
   iEvent.getByToken(svToken_, SVs);
   iEvent.getByToken(ltToken_, LTs);
   builder_ = iSetup.getHandle(transientTrackBuilderToken_);
+  if (useJetAxisMap_) {
+    iEvent.getByToken(jetAxisMapToken_, jetAxisMap_);
+  }
 }
 
 void PFCompleteFiller::book() {
@@ -200,27 +210,37 @@ void PFCompleteFiller::book() {
 }
 
 bool PFCompleteFiller::fill(const pat::Jet& jet, size_t jetidx, const JetHelper& jet_helper) {
+  // signed thrust-axis azimuth (thrust-hemisphere jet SV association)
+  const float thrustAxis = useJetAxisMap_ ? jetThrustAxis(jet, *jetAxisMap_) : 0.f;
+
 
   std::vector<reco::CandidatePtr> cpfPtrs, npfPtrs;
-  std::map<reco::CandidatePtr::key_type, bool> isLostTrackMap;
+  // keyed on the full reco::CandidatePtr (ProductID + index), like
+  // GlobalParticleTransformerAK8TagInfoProducer: CandidatePtr::key_type is only
+  // an index within the candidate's own product and collides between
+  // packedPFCandidates (constituents) and the lostTracks collection
+  std::map<reco::CandidatePtr, bool> isLostTrackMap;
   const auto& pfCands = jet_helper.getJetConstituents();
   int n_cpfcands = 0, n_npfcands = 0, n_lts = 0;
   for (auto& cand : pfCands){
     if (cand->charge() != 0) {
       cpfPtrs.push_back(cand);
-      isLostTrackMap[cand.key()] = false;
+      isLostTrackMap[cand] = false;
       n_cpfcands++;
     }else {
       npfPtrs.push_back(cand);
       n_npfcands++;
     }
   }
-  // lost tracks: fill to cpfcands
+  // lost tracks: fill to cpfcands. For thrust-hemisphere jets a lost track is
+  // associated like any other PF candidate, by the thrust-plane criterion
+  // |deltaPhi(track, axis)| < pi/2 (NOT by a deltaR cone).
   for (size_t i = 0; i < LTs->size(); ++i) {
     auto cand = LTs->ptrAt(i);
-    if (reco::deltaR(*cand, jet) < jetR_) {
+    if (useJetAxisMap_ ? std::abs(reco::deltaPhi(cand->phi(), thrustAxis)) < M_PI_2
+                       : reco::deltaR(*cand, jet) < jetR_) {
       cpfPtrs.push_back(cand);
-      isLostTrackMap[cand.key()] = true;
+      isLostTrackMap[cand] = true;
       n_lts++;
     }
   }
@@ -248,17 +268,21 @@ bool PFCompleteFiller::fill(const pat::Jet& jet, size_t jetidx, const JetHelper&
     data.fillMulti<float>("cpfcandlt_pt_log_nopuppi", catchInfs(std::log(packed_cand->pt()), -99));
     data.fillMulti<float>("cpfcandlt_e_log_nopuppi", catchInfs(std::log(packed_cand->energy()), -99));
 
-    data.fillMulti<float>("cpfcandlt_phirel", reco::deltaPhi(*packed_cand, jet));
+    // thrust-hemisphere jets: measured against the thrust axis used for the
+    // hemisphere assignment, so phirel is exactly the association variable
+    data.fillMulti<float>("cpfcandlt_phirel", useJetAxisMap_ ? reco::deltaPhi(packed_cand->phi(), thrustAxis)
+                                                             : reco::deltaPhi(*packed_cand, jet));
     data.fillMulti<float>("cpfcandlt_etarel", etasign * (packed_cand->eta() - jet.eta()));
     // data.fillMulti<float>("cpfcandlt_deltaR", reco::deltaR(*packed_cand, jet));
     data.fillMulti<float>("cpfcandlt_abseta", std::abs(packed_cand->eta()));
 
-    data.fillMulti<float>("cpfcandlt_puppiw", !isLostTrackMap[cand.key()] ? jet_helper.getPuppiWeight(cand) : 0);
+    data.fillMulti<float>("cpfcandlt_puppiw", !isLostTrackMap[cand] ? jet_helper.getPuppiWeight(cand) : 0);
 
     double minDRin = 2.*jetR_;
     for (const auto &sv : *SVs){
       double dr = reco::deltaR(*packed_cand, sv);
-      if (dr < minDRin && reco::deltaR(jet, sv) < jetR_) minDRin = dr;
+      if (dr < minDRin && (useJetAxisMap_ ? std::abs(reco::deltaPhi(sv.phi(), thrustAxis)) < M_PI_2
+                                          : reco::deltaR(jet, sv) < jetR_)) minDRin = dr;
     }
     data.fillMulti<float>("cpfcandlt_drminsvin", minDRin);
 
@@ -273,7 +297,7 @@ bool PFCompleteFiller::fill(const pat::Jet& jet, size_t jetidx, const JetHelper&
     data.fillMulti<float>("cpfcandlt_isEl", std::abs(packed_cand->pdgId())==11);
     data.fillMulti<float>("cpfcandlt_isMu", std::abs(packed_cand->pdgId())==13);
     data.fillMulti<float>("cpfcandlt_isChargedHad", std::abs(packed_cand->pdgId())==211);
-    data.fillMulti<float>("cpfcandlt_isLostTrack", isLostTrackMap[cand.key()]);
+    data.fillMulti<float>("cpfcandlt_isLostTrack", isLostTrackMap[cand]);
 
     // for neutral
     float hcal_fraction = 0.;
@@ -591,7 +615,8 @@ bool PFCompleteFiller::fill(const pat::Jet& jet, size_t jetidx, const JetHelper&
     data.fillMulti<float>("npfcand_pt_log_nopuppi", catchInfs(std::log(packed_cand->pt()), -99));
     data.fillMulti<float>("npfcand_e_log_nopuppi", catchInfs(std::log(packed_cand->energy()), -99));
 
-    data.fillMulti<float>("npfcand_phirel", reco::deltaPhi(*packed_cand, jet));
+    data.fillMulti<float>("npfcand_phirel", useJetAxisMap_ ? reco::deltaPhi(packed_cand->phi(), thrustAxis)
+                                                           : reco::deltaPhi(*packed_cand, jet));
     data.fillMulti<float>("npfcand_etarel", etasign * (packed_cand->eta() - jet.eta()));
     // data.fillMulti<float>("npfcand_deltaR", reco::deltaR(*packed_cand, jet));
     data.fillMulti<float>("npfcand_abseta", std::abs(packed_cand->eta()));
@@ -601,7 +626,8 @@ bool PFCompleteFiller::fill(const pat::Jet& jet, size_t jetidx, const JetHelper&
     double minDRin = 2.*jetR_;
     for (const auto &sv : *SVs){
       double dr = reco::deltaR(*packed_cand, sv);
-      if (dr < minDRin && reco::deltaR(jet, sv) < jetR_) minDRin = dr;
+      if (dr < minDRin && (useJetAxisMap_ ? std::abs(reco::deltaPhi(sv.phi(), thrustAxis)) < M_PI_2
+                                          : reco::deltaR(jet, sv) < jetR_)) minDRin = dr;
     }
     data.fillMulti<float>("npfcand_drminsvin", minDRin);
 

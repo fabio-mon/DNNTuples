@@ -6,7 +6,7 @@ options = VarParsing('analysis')
 
 options.outputFile = 'output.root'
 # options.inputFiles = 'file:///eos/cms/store/mc/RunIII2024Summer24MiniAODv6/GluGluH-Hto2C_Par-M-125_TuneCP5_13p6TeV_powhegMINLO-pythia8/MINIAODSIM/150X_mcRun3_2024_realistic_v2_ext1-v2/100000/78849373-9e62-4381-aff6-dcb6f83a1910.root' ## H->WH/ZH->aaxx
-options.inputFiles = '/store/mc/RunIII2024Summer24MiniAODv6/GluGluH-Hto2C_Par-M-125_TuneCP5_13p6TeV_powhegMINLO-pythia8/MINIAODSIM/150X_mcRun3_2024_realistic_v2_ext1-v2/100000/78849373-9e62-4381-aff6-dcb6f83a1910.root' ## H->WH/ZH->aaxx
+options.inputFiles = '/store/mc/RunIII2024Summer24MiniAODv6/GluGluHHto4B_Par-c2-0p00-kl-1p00-kt-1p00_TuneCP5_13p6TeV_powheg-pythia8/MINIAODSIM/PowhegBugFix_150X_mcRun3_2024_realistic_v2-v2/2560000/99478421-94b2-4e9c-8bcd-76b0746a2748.root'
 
 options.maxEvents = -1
 
@@ -389,6 +389,7 @@ process.deepntuplizer.genJetsNoNuSoftDropMatch = 'ak15GenJetsNoNuSoftDropMatch'
 
 # add scouting jet match
 process.deepntuplizer.scoutingJetMatch = 'scoutingFatPFJet15Match'
+process.deepntuplizer.scoutingJetType = 'scoutingFatPFJet15'
 
 # fill per-jet scouting SV info (scout_sv_* branches) from the ScoutingSV chain
 process.deepntuplizer.scoutingSVs = 'scoutingInclusiveCandidateSecondaryVertices'

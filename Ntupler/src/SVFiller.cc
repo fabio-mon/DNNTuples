@@ -14,11 +14,21 @@ namespace deepntuples {
 void SVFiller::readConfig(const edm::ParameterSet& iConfig, edm::ConsumesCollector&& cc) {
   vtxToken_ = cc.consumes<reco::VertexCollection>(iConfig.getParameter<edm::InputTag>(vtxParam_));
   svToken_ = cc.consumes<reco::VertexCompositePtrCandidateCollection>(iConfig.getParameter<edm::InputTag>(svParam_));
+  if (iConfig.existsAs<edm::InputTag>(axisParam_)) {
+    const auto& axisTag = iConfig.getParameter<edm::InputTag>(axisParam_);
+    if (!axisTag.label().empty()) {
+      jetAxisMapToken_ = cc.consumes<edm::ValueMap<float>>(axisTag);
+      useJetAxisMap_ = true;
+    }
+  }
 }
 
 void SVFiller::readEvent(const edm::Event& iEvent, const edm::EventSetup& iSetup) {
   iEvent.getByToken(vtxToken_, vertices);
   iEvent.getByToken(svToken_, SVs);
+  if (useJetAxisMap_) {
+    iEvent.getByToken(jetAxisMapToken_, jetAxisMap_);
+  }
 }
 
 void SVFiller::book() {
@@ -72,9 +82,36 @@ bool SVFiller::fill(const pat::Jet& jet, size_t jetidx, const JetHelper& jet_hel
   }
 
   std::vector<const reco::VertexCompositePtrCandidate*> jetSVs;
-  for (const auto &sv : *SVs){
-    if (reco::deltaR(sv, jet) < jetR_) {
-      jetSVs.push_back(&sv);
+  // signed thrust-axis azimuth (thrust-hemisphere jets): used both for the
+  // association and as the phi reference of the stored phirel/deltaR, so that
+  // stored phirel is exactly the association variable
+  float axis = 0.f;
+  if (useJetAxisMap_) {
+    // thrust-hemisphere jets: the SV must lie on the same side of the thrust
+    // plane as the jet axis, |deltaPhi(sv, axis)| < pi/2. With axisOnScoutJet_
+    // the axis is taken from the matched scouting jet's own map (its thrust
+    // scan is independent of the offline one), otherwise from the row jet.
+    if (axisOnScoutJet_) {
+      const auto *scoutRef = jet_helper.getScoutJet();
+      if (scoutRef == nullptr || scoutRef->isNull()) {
+        data.fill<int>("n_sv", 0);
+        data.fill<float>("nsv", 0);
+        return true;
+      }
+      axis = jetThrustAxis(*scoutRef, *jetAxisMap_);
+    } else {
+      axis = jetThrustAxis(jet, *jetAxisMap_);
+    }
+    for (const auto &sv : *SVs){
+      if (std::abs(reco::deltaPhi(sv.phi(), axis)) < M_PI_2) {
+        jetSVs.push_back(&sv);
+      }
+    }
+  } else {
+    for (const auto &sv : *SVs){
+      if (reco::deltaR(sv, jet) < jetR_) {
+        jetSVs.push_back(&sv);
+      }
     }
   }
 
@@ -91,12 +128,14 @@ bool SVFiller::fill(const pat::Jet& jet, size_t jetidx, const JetHelper& jet_hel
   float etasign = jet.eta()>0 ? 1 : -1;
 
   for (const auto *sv : jetSVs){
+    const float phirel = useJetAxisMap_ ? reco::deltaPhi(sv->phi(), axis) : reco::deltaPhi(*sv, jet);
+    const float etarel = etasign * (sv->eta() - jet.eta());
     // basic kinematics
     data.fillMulti<float>("sv_ptrel", sv->pt() / jet.pt());
     data.fillMulti<float>("sv_erel", sv->energy() / jet.energy());
-    data.fillMulti<float>("sv_phirel", reco::deltaPhi(*sv, jet));
-    data.fillMulti<float>("sv_etarel", etasign * (sv->eta() - jet.eta()));
-    data.fillMulti<float>("sv_deltaR", reco::deltaR(*sv, jet));
+    data.fillMulti<float>("sv_phirel", phirel);
+    data.fillMulti<float>("sv_etarel", etarel);
+    data.fillMulti<float>("sv_deltaR", useJetAxisMap_ ? std::hypot(etarel, phirel) : reco::deltaR(*sv, jet));
     data.fillMulti<float>("sv_pt", sv->pt());
     data.fillMulti<float>("sv_abseta", std::abs(sv->eta()));
     data.fillMulti<float>("sv_mass", sv->mass());

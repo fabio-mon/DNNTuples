@@ -17,10 +17,15 @@ class SVFiller: public NtupleBase {
 public:
   SVFiller() : SVFiller("", 0.8) {}
   // svParam/vtxParam: cfg InputTag parameter names; override to fill from a
-  // second SV collection with a distinct branch name prefix
+  // second SV collection with a distinct branch name prefix.
+  // axisParam: cfg InputTag of the thrust-axis ValueMap used for the
+  // |deltaPhi(sv, axis)| < pi/2 association; axisOnScoutJet takes the axis from
+  // the matched scouting jet (its own map) instead of the row jet.
   SVFiller(std::string branchName, double jetR=0.8,
-           std::string svParam="SVs", std::string vtxParam="vertices")
-      : NtupleBase(branchName, jetR), svParam_(std::move(svParam)), vtxParam_(std::move(vtxParam)) {}
+           std::string svParam="SVs", std::string vtxParam="vertices",
+           std::string axisParam="jetAxisMap", bool axisOnScoutJet=false)
+      : NtupleBase(branchName, jetR), svParam_(std::move(svParam)), vtxParam_(std::move(vtxParam)),
+        axisParam_(std::move(axisParam)), axisOnScoutJet_(axisOnScoutJet) {}
   virtual ~SVFiller() {}
 
   // get input parameters from the cfg file
@@ -38,12 +43,20 @@ protected:
 private:
   std::string svParam_;
   std::string vtxParam_;
+  std::string axisParam_;
+  bool axisOnScoutJet_ = false;
 
   edm::EDGetTokenT<reco::VertexCollection> vtxToken_;
   edm::EDGetTokenT<reco::VertexCompositePtrCandidateCollection> svToken_;
 
   edm::Handle<reco::VertexCollection> vertices;
   edm::Handle<reco::VertexCompositePtrCandidateCollection> SVs;
+
+  // optional thrust-axis map (thrust-hemisphere jets): SVs are then associated
+  // by |deltaPhi(sv, axis)| < pi/2 instead of the deltaR cone
+  edm::EDGetTokenT<edm::ValueMap<float>> jetAxisMapToken_;
+  edm::Handle<edm::ValueMap<float>> jetAxisMap_;
+  bool useJetAxisMap_ = false;
 
 private:
   static Measurement1D vertexDxy(const reco::VertexCompositePtrCandidate &svcand, const reco::Vertex &pv);

@@ -13,12 +13,28 @@ deepntuplizer = cms.EDAnalyzer('DeepNtuplizer',
                                 SVs        = cms.InputTag("slimmedSecondaryVertices"),
                                 scoutingSVs = cms.InputTag(""),
                                 scoutingVertices = cms.InputTag("scoutingPrimaryVerticesForNano"),
+                                # SV<->jet association: default deltaR(SV, jet) < jetR.
+                                # For thrust-hemisphere jets set this to the ":axis" ValueMap
+                                # of the hemisphere jet producer to switch to
+                                # |deltaPhi(SV, thrust axis)| < pi/2.
+                                jetAxisMap = cms.InputTag(""),
+                                # same for the scouting SVs (scout_sv_*): set to the ":axis"
+                                # ValueMap of the SCOUTING hemisphere jet producer; the axis is
+                                # then taken from the matched scouting jet (independent thrust
+                                # scan). Empty -> scout_sv_* falls back to the deltaR cone.
+                                scoutingJetAxisMap = cms.InputTag(""),
                                 genJetsWithNuMatch = cms.InputTag('ak8GenJetsWithNuMatch'),
                                 genJetsWithNuSoftDropMatch = cms.InputTag('ak8GenJetsWithNuSoftDropMatch'),
                                 genJetsNoNuMatch = cms.InputTag('ak8GenJetsNoNuMatch'),
                                 genJetsNoNuSoftDropMatch = cms.InputTag('ak8GenJetsNoNuSoftDropMatch'),
                                 genParticles = cms.InputTag("prunedGenParticles"),
                                 scoutingJetMatch = cms.InputTag(""),
+                                # scouting jet family identifier; selects the module-label family
+                                # of the scouting value maps read by ScoutFatJetCompleteFiller:
+                                #   "scoutingFatPFJet"      -> scoutingFatPFJetRecluster*   (AK8)
+                                #   "scoutingFatPFJet15"    -> scoutingFatPFJet15Recluster* (AK15)
+                                #   "scoutingHemisphereJet" -> scoutingHemisphereJetRecluster* (hemisphere jets)
+                                scoutingJetType = cms.string('scoutingFatPFJet15'),
                                 fillMuonVars = cms.untracked.bool(False),
                                 muons        = cms.InputTag("slimmedMuons"),
                                 fillElectronVars = cms.untracked.bool(False),

@@ -92,10 +92,12 @@ DeepNtuplizer::DeepNtuplizer(const edm::ParameterSet& iConfig):
     addModule(sv);
 
     // optional second SV collection (e.g. scouting inclusive secondary
-    // vertices), filled under a "scout_" branch prefix
+    // vertices), filled under a "scout_" branch prefix; associated to the
+    // matched scouting jet with its own thrust-axis map ("scoutingJetAxisMap")
     const auto &scoutSVTag = iConfig.getParameter<edm::InputTag>("scoutingSVs");
     if (!scoutSVTag.label().empty()) {
-      SVFiller *scoutsv = new SVFiller("scout", jetR, "scoutingSVs", "scoutingVertices");
+      SVFiller *scoutsv = new SVFiller("scout", jetR, "scoutingSVs", "scoutingVertices",
+                                       "scoutingJetAxisMap", true);
       addModule(scoutsv);
     }
 
